@@ -1,0 +1,26 @@
+# Build & PyInstaller outputs
+build/
+dist/
+*.spec
+__pycache__/
+*.pyc
+*.pyo
+
+# Embedded runtime & downloaded JARs (bundled into Releases, not git history)
+runtime/
+tools/
+
+# Local portable user data
+workspace/
+keystores/
+ApkForge_Data/
+*.apk
+*.jks
+*.keystore
+*.p12
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
