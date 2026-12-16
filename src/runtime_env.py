@@ -15,13 +15,13 @@ class PortableEnvironment:
     signer_jar: Path
     workspace_dir: Path
     keystores_dir: Path
+    settings_path: Path
 
     @classmethod
     def detect(cls) -> "PortableEnvironment":
         if getattr(sys, "frozen", False):
             exe_dir = Path(sys.executable).resolve().parent
             meipass = Path(getattr(sys, "_MEIPASS", exe_dir))
-            # Prefer embedded bundle_dir if runtime/tools were packed into single-file EXE
             if (meipass / "runtime" / "jre").is_dir():
                 bundle_dir = meipass
             else:
@@ -41,6 +41,7 @@ class PortableEnvironment:
         signer_jar = tools_dir / "uber-apk-signer.jar"
         workspace_dir = data_root / "workspace"
         keystores_dir = data_root / "keystores"
+        settings_path = data_root / "settings.json"
 
         workspace_dir.mkdir(parents=True, exist_ok=True)
         keystores_dir.mkdir(parents=True, exist_ok=True)
@@ -54,16 +55,17 @@ class PortableEnvironment:
             signer_jar=signer_jar,
             workspace_dir=workspace_dir,
             keystores_dir=keystores_dir,
+            settings_path=settings_path,
         )
 
     def missing_components(self) -> list[str]:
         missing = []
         if not self.java_exe.is_file():
-            missing.append(f"Gömülü JRE bulunamadı: {self.java_exe}")
+            missing.append(f"Embedded JRE not found: {self.java_exe}")
         if not self.apktool_jar.is_file():
-            missing.append(f"Apktool bulunamadı: {self.apktool_jar}")
+            missing.append(f"Apktool not found: {self.apktool_jar}")
         if not self.signer_jar.is_file():
-            missing.append(f"APK Signer bulunamadı: {self.signer_jar}")
+            missing.append(f"APK Signer not found: {self.signer_jar}")
         return missing
 
     def subprocess_env(self) -> dict[str, str]:
@@ -82,7 +84,7 @@ class PortableEnvironment:
         return 0
 
     def probe_versions(self) -> dict[str, str]:
-        results = {"java": "Yok", "apktool": "Yok", "signer": "Yok"}
+        results = {"java": "N/A", "apktool": "N/A", "signer": "N/A"}
         flags = self.creation_flags()
         env = self.subprocess_env()
 
@@ -99,7 +101,7 @@ class PortableEnvironment:
                 first = (p.stderr or p.stdout).strip().splitlines()
                 results["java"] = first[0] if first else "JRE 17"
             except Exception:
-                results["java"] = "Hata"
+                results["java"] = "Error"
 
         if self.java_exe.is_file() and self.apktool_jar.is_file():
             try:
@@ -112,9 +114,9 @@ class PortableEnvironment:
                     env=env,
                 )
                 out = (p.stdout or p.stderr).strip().splitlines()
-                results["apktool"] = out[0] if out else "Hazır"
+                results["apktool"] = out[0] if out else "Ready"
             except Exception:
-                results["apktool"] = "Hata"
+                results["apktool"] = "Error"
 
         if self.java_exe.is_file() and self.signer_jar.is_file():
             try:
@@ -127,8 +129,8 @@ class PortableEnvironment:
                     env=env,
                 )
                 out = (p.stdout or p.stderr).strip().splitlines()
-                results["signer"] = out[0].replace("Version:", "").strip() if out else "Hazır"
+                results["signer"] = out[0].replace("Version:", "").strip() if out else "Ready"
             except Exception:
-                results["signer"] = "Hata"
+                results["signer"] = "Error"
 
         return results

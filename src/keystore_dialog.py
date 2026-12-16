@@ -14,70 +14,73 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from i18n import Translator
 from runtime_env import PortableEnvironment
 
 
 class KeystoreDialog(QDialog):
     """Creates a new JKS keystore using the embedded JRE keytool."""
 
-    def __init__(self, env: PortableEnvironment, parent=None):
+    def __init__(self, env: PortableEnvironment, translator: Translator, parent=None):
         super().__init__(parent)
         self.env = env
+        self.i18n = translator
         self.created_path: Path | None = None
         self.created_alias: str = ""
         self.created_store_pass: str = ""
         self.created_key_pass: str = ""
 
-        self.setWindowTitle("Yeni Keystore (.jks) Oluştur")
+        self.setWindowTitle(self.i18n.tr("ks_dlg_title"))
         self.setMinimumWidth(480)
         self._build_ui()
 
     def _build_ui(self):
+        t = self.i18n.tr
         layout = QVBoxLayout(self)
         form = QFormLayout()
 
         default_ks = str(self.env.keystores_dir / "release.jks")
         self.path_edit = QLineEdit(default_ks)
-        browse_btn = QPushButton("Seç...")
+        browse_btn = QPushButton(t("btn_browse"))
         browse_btn.clicked.connect(self._browse_save)
         path_row = QHBoxLayout()
         path_row.addWidget(self.path_edit)
         path_row.addWidget(browse_btn)
-        form.addRow("Keystore Dosyası:", path_row)
+        form.addRow(t("ks_dlg_file"), path_row)
 
         self.alias_edit = QLineEdit("apkforge_key")
-        form.addRow("Alias Adı:", self.alias_edit)
+        form.addRow(t("ks_dlg_alias"), self.alias_edit)
 
         self.store_pass_edit = QLineEdit()
         self.store_pass_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.store_pass_edit.setPlaceholderText("En az 6 karakter")
-        form.addRow("Keystore Şifresi:", self.store_pass_edit)
+        self.store_pass_edit.setPlaceholderText(t("ks_dlg_store_pass_ph"))
+        form.addRow(t("ks_dlg_store_pass"), self.store_pass_edit)
 
         self.key_pass_edit = QLineEdit()
         self.key_pass_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.key_pass_edit.setPlaceholderText("Boş bırakılırsa Keystore şifresi kullanılır")
-        form.addRow("Key Şifresi:", self.key_pass_edit)
+        self.key_pass_edit.setPlaceholderText(t("ks_dlg_key_pass_ph"))
+        form.addRow(t("ks_dlg_key_pass"), self.key_pass_edit)
 
         self.cn_edit = QLineEdit("ApkForge User")
-        form.addRow("Ad / Kuruluş (CN):", self.cn_edit)
+        form.addRow(t("ks_dlg_cn"), self.cn_edit)
 
         self.validity_spin = QSpinBox()
         self.validity_spin.setRange(365, 36500)
         self.validity_spin.setValue(10000)
-        self.validity_spin.setSuffix(" gün")
-        form.addRow("Geçerlilik Süresi:", self.validity_spin)
+        self.validity_spin.setSuffix(t("ks_dlg_days"))
+        form.addRow(t("ks_dlg_validity"), self.validity_spin)
 
         layout.addLayout(form)
 
-        note = QLabel("Gömülü JRE keytool (RSA 2048-bit) kullanılır. Harici JDK gerekmez.")
+        note = QLabel(t("ks_dlg_note"))
         note.setStyleSheet("color: #A6ADC8; font-size: 11px;")
         layout.addWidget(note)
 
         btn_row = QHBoxLayout()
         btn_row.addStretch()
-        cancel_btn = QPushButton("İptal")
+        cancel_btn = QPushButton(t("ks_dlg_cancel"))
         cancel_btn.clicked.connect(self.reject)
-        create_btn = QPushButton("Keystore Oluştur")
+        create_btn = QPushButton(t("ks_dlg_create"))
         create_btn.setObjectName("PrimaryBtn")
         create_btn.clicked.connect(self._create_keystore)
         btn_row.addWidget(cancel_btn)
@@ -87,7 +90,7 @@ class KeystoreDialog(QDialog):
     def _browse_save(self):
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Keystore Kaydet",
+            self.i18n.tr("ks_dlg_save_title"),
             self.path_edit.text(),
             "Java Keystore (*.jks *.keystore);;All Files (*)",
         )
@@ -95,6 +98,7 @@ class KeystoreDialog(QDialog):
             self.path_edit.setText(path)
 
     def _create_keystore(self):
+        t = self.i18n.tr
         ks_path = Path(self.path_edit.text().strip())
         alias = self.alias_edit.text().strip()
         store_pass = self.store_pass_edit.text()
@@ -103,26 +107,26 @@ class KeystoreDialog(QDialog):
         validity = str(self.validity_spin.value())
 
         if not self.env.keytool_exe.is_file():
-            QMessageBox.critical(self, "Hata", f"Gömülü keytool bulunamadı:\n{self.env.keytool_exe}")
+            QMessageBox.critical(self, t("err_title"), t("ks_err_no_keytool", path=self.env.keytool_exe))
             return
         if not alias:
-            QMessageBox.warning(self, "Eksik Bilgi", "Alias adı boş olamaz.")
+            QMessageBox.warning(self, t("msg_cred_missing_title"), t("ks_err_empty_alias"))
             return
         if len(store_pass) < 6 or len(key_pass) < 6:
-            QMessageBox.warning(self, "Zayıf Şifre", "Şifreler en az 6 karakter olmalıdır.")
+            QMessageBox.warning(self, t("err_weak_pass"), t("ks_err_short_pass"))
             return
         if ks_path.exists():
             reply = QMessageBox.question(
                 self,
-                "Dosya Mevcut",
-                f"{ks_path.name} zaten var. Üzerine yazılsın mı?",
+                t("ks_exists_title"),
+                t("ks_exists_body", name=ks_path.name),
             )
             if reply != QMessageBox.StandardButton.Yes:
                 return
             try:
                 ks_path.unlink()
             except Exception as exc:
-                QMessageBox.critical(self, "Hata", f"Mevcut dosya silinemedi: {exc}")
+                QMessageBox.critical(self, t("err_title"), t("ks_err_delete", exc=exc))
                 return
 
         ks_path.parent.mkdir(parents=True, exist_ok=True)
@@ -163,17 +167,17 @@ class KeystoreDialog(QDialog):
             if proc.returncode != 0:
                 QMessageBox.critical(
                     self,
-                    "Keystore Oluşturma Hatası",
-                    (proc.stderr or proc.stdout or "Bilinmeyen hata").strip(),
+                    t("ks_err_create_title"),
+                    (proc.stderr or proc.stdout or "Unknown error").strip(),
                 )
                 return
         except Exception as exc:
-            QMessageBox.critical(self, "Hata", f"keytool çalıştırılamadı: {exc}")
+            QMessageBox.critical(self, t("err_title"), t("ks_err_run", exc=exc))
             return
 
         self.created_path = ks_path
         self.created_alias = alias
         self.created_store_pass = store_pass
         self.created_key_pass = key_pass
-        QMessageBox.information(self, "Başarılı", f"Keystore oluşturuldu:\n{ks_path}")
+        QMessageBox.information(self, t("ks_ok_title"), t("ks_ok_body", path=ks_path))
         self.accept()
